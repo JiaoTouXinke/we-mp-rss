@@ -16,6 +16,7 @@ export interface Article {
   id: number
   title: string
   content: string
+  has_content?: boolean
   mp_name: string
   publish_time: string
   status: number

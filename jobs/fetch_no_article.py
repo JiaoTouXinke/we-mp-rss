@@ -7,7 +7,49 @@ from time import sleep
 from core.print import print_success,print_error
 import random
 from driver.wxarticle import Web
+import json
+from datetime import datetime
 DB=db.Db(tag="内容修正")
+
+
+def _load_extinfo(article: Article) -> dict:
+    if not article.extinfo:
+        return {}
+    try:
+        data = json.loads(article.extinfo)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_extinfo(article: Article, extinfo: dict) -> None:
+    article.extinfo = json.dumps(extinfo, ensure_ascii=False)
+
+
+def _retry_disabled(article: Article) -> bool:
+    extinfo = _load_extinfo(article)
+    return bool(extinfo.get("content_retry_disabled"))
+
+
+def _mark_retry_disabled(article: Article, reason: str) -> None:
+    extinfo = _load_extinfo(article)
+    extinfo["content_retry_disabled"] = True
+    extinfo["content_retry_reason"] = reason
+    extinfo["content_retry_disabled_at"] = datetime.now().isoformat(timespec="seconds")
+    _save_extinfo(article, extinfo)
+
+
+def _clear_retry_disabled(article: Article) -> None:
+    extinfo = _load_extinfo(article)
+    changed = False
+    for key in ("content_retry_disabled", "content_retry_reason", "content_retry_disabled_at"):
+        if key in extinfo:
+            extinfo.pop(key, None)
+            changed = True
+    if changed:
+        _save_extinfo(article, extinfo)
+
+
 def fetch_articles_without_content():
     """
     查询content为空的文章，调用微信内容提取方法获取内容并更新数据库
@@ -16,12 +58,17 @@ def fetch_articles_without_content():
     session = DB.get_session()
     ga=WxGather().Model()
     try:
-        # 查询content为空且未被锁定的文章
+        # 查询content为空且未被锁定的文章，只取最近N天
         from sqlalchemy import or_
-        articles = session.query(Article).filter(
+        import time
+        days = int(cfg.get("gather.content_days", 3))
+        since_ts = int(time.time()) - days * 86400
+        candidates = session.query(Article).filter(
             or_(Article.content.is_(None), Article.content == ""),
-            Article.status != DATA_STATUS.FETCHING  # 排除正在获取的文章
-        ).limit(10).all()
+            Article.status != DATA_STATUS.FETCHING,  # 排除正在获取的文章
+            Article.publish_time >= since_ts          # 只取最近N天的文章
+        ).limit(50).all()
+        articles = [article for article in candidates if not _retry_disabled(article)][:10]
         
         if not articles:
             print_warning("暂无需要获取内容的文章")
@@ -47,13 +94,18 @@ def fetch_articles_without_content():
                 
                 # 获取内容
                 if cfg.get("gather.content_mode","web"):
-                    content=Web.get_article_content(url).get("content")
+                    article_info = Web.get_article_content(url)
+                    content = article_info.get("content")
+                    error_code = article_info.get("error_code", "")
                 else:
+                    article_info = {}
                     content = ga.content_extract(url)
+                    error_code = ""
                 if content:
                     # 更新内容
                     article.content = content
                     article.content_html =fix_html(content)
+                    _clear_retry_disabled(article)
                     if  content=="DELETED":
                         print_error(f"获取文章 {article.title} 内容已被发布者删除")
                         article.status = DATA_STATUS.DELETED
@@ -62,11 +114,20 @@ def fetch_articles_without_content():
                     session.commit()
                     print_success(f"成功更新文章 {article.title} 的内容")
                 else:
-                    # 获取失败，恢复状态以便后续重试
-                    article.status = DATA_STATUS.ACTIVE
-                    session.commit()
-                    print_error(f"获取文章 {article.title} 内容失败")
-                Wait(min=5,max=10,tips=f"修正 {article.title}... 完成")
+                    # 环境异常时禁用自动重试，避免持续触发微信风控
+                    if error_code == "ENV_EXCEPTION":
+                        _mark_retry_disabled(article, "ENV_EXCEPTION")
+                        article.status = DATA_STATUS.ACTIVE
+                        session.commit()
+                        print_error(f"获取文章 {article.title} 命中环境异常，已禁用自动重试")
+                    else:
+                        # 获取失败，恢复状态以便后续重试
+                        article.status = DATA_STATUS.ACTIVE
+                        session.commit()
+                        print_error(f"获取文章 {article.title} 内容失败")
+                wait_min = int(cfg.get("gather.article_wait_min", 15))
+                wait_max = int(cfg.get("gather.article_wait_max", 30))
+                Wait(min=wait_min, max=wait_max, tips=f"修正 {article.title}... 完成")
             except Exception as e:
                 # 单篇文章处理失败，恢复状态
                 article.status = DATA_STATUS.ACTIVE

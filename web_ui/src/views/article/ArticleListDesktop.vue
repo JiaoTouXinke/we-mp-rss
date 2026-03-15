@@ -338,6 +338,18 @@ const columns = [
     }
   },
   {
+    title: '正文',
+    dataIndex: 'has_content',
+    width: '90',
+    render: ({ record }) => h('span', {
+      style: {
+        color: record.has_content ? 'var(--color-success)' : 'rgb(var(--danger-6))',
+        fontSize: '12px',
+        fontWeight: '600'
+      }
+    }, record.has_content ? '已获取' : '缺失')
+  },
+  {
     title: '更新时间',
     dataIndex: 'created_at',
     width: '140',

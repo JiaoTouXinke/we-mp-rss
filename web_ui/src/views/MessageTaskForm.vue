@@ -29,7 +29,7 @@ const formData = ref<MessageTaskCreate>({
   cookies: '',
   mps_id: [],
   status: 1,
-  cron_exp: '*/5 * * * *'
+  cron_exp: '0 23 * * *'
 })
 
 const fetchTaskDetail = async (id: string) => {
@@ -45,7 +45,7 @@ const fetchTaskDetail = async (id: string) => {
       cookies: res.cookies || '',
       mps_id: res.mps_id ? JSON.parse(res.mps_id) : [],
       status: res.status || 0,
-      cron_exp: res.cron_exp || '*/5 * * * *'
+      cron_exp: res.cron_exp || '24 3 * * *'
     }
     // 初始化选择器数据
     nextTick(() => {

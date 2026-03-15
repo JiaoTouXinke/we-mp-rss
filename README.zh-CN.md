@@ -309,3 +309,27 @@ fetch(`${baseUrl}/api/feeds`, { headers })
 
 
 [Star History Chart]: https://api.star-history.com/svg?repos=rachelos/we-mp-rss&type=Timeline
+
+
+使用本地chrome cookie
+
+```md
+# 先关闭 Chrome 浏览器，然后：
+.venv\Scripts\python.exe tools\init_browser_profile.py
+
+---
+整体流程
+
+第一次运行前（一次性操作）：
+  关闭 Chrome → 运行 init_browser_profile.py
+    → 复制 Local State（AES 密钥）
+    → 复制 Default/Network/Cookies（所有网站 cookie）
+    → 复制 Default/Local Storage（weixin 的登录态）
+    → 写入 ./data/browser_profile/
+
+程序启动后：
+  Playwright launch_persistent_context 加载这个 profile
+    → 已有完整的微信 cookie/session
+    → WeChat 看到的是"老用户"，而非全新浏览器
+    → 后续每次访问继续积累到这个 profile
+```

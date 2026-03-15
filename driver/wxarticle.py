@@ -4,7 +4,7 @@ from .playwright_driver import PlaywrightController
 from typing import Dict
 from core.print import print_error,print_info,print_success,print_warning
 import time
-import core.wait as Wait
+from core.wait import Wait
 import base64
 import re
 from bs4 import BeautifulSoup
@@ -248,6 +248,7 @@ class WXArticleFetcher:
                 "title": "",
                 "publish_time": "",
                 "content": "",
+                "error_code": "",
                 "images": "",
                 "mp_info":{
                 "mp_name":"",   
@@ -274,6 +275,7 @@ class WXArticleFetcher:
             info["content"]=body
             if "当前环境异常，完成验证后即可继续访问" in body:
                 info["content"]=""
+                info["error_code"]="ENV_EXCEPTION"
                 # 记录环境异常统计到Redis
                 try:
                     record_env_exception(
@@ -289,21 +291,27 @@ class WXArticleFetcher:
                 raise Exception("当前环境异常，完成验证后即可继续访问")
             if "该内容已被发布者删除" in body or "The content has been deleted by the author." in body:
                 info["content"]="DELETED"
+                info["error_code"]="DELETED"
                 raise Exception("该内容已被发布者删除")
             if  "内容审核中" in body:
                 info['content']="DELETED"
+                info["error_code"]="DELETED"
                 raise Exception("内容审核中")
             if "该内容暂时无法查看" in body:
                 info["content"]="DELETED"
+                info["error_code"]="DELETED"
                 raise Exception("该内容暂时无法查看")
             if "违规无法查看" in body:
                 info["content"]="DELETED"
+                info["error_code"]="DELETED"
                 raise Exception("违规无法查看")
             if "发送失败无法查看" in body:
                 info["content"]="DELETED"
+                info["error_code"]="DELETED"
                 raise Exception("发送失败无法查看")
             if "Unable to view this content because it violates regulation" in body:     
                 info["content"]="DELETED"
+                info["error_code"]="DELETED"
                 raise Exception("违规无法查看")
             
 
@@ -386,11 +394,9 @@ class WXArticleFetcher:
                 }
                 info["mp_id"]= "MP_WXS_"+base64.b64decode(info["mp_info"]["biz"]).decode("utf-8")
         except Exception as e:
-            print_error(f"获取公众号信息失败: {str(e)}")   
+            print_error(f"获取公众号信息失败: {str(e)}")
             pass
-        finally:
-            # 确保浏览器资源被正确释放
-            self.Close()
+        # 浏览器保持存活，复用于下一篇文章（积累 cookie/历史记录，降低风控概率）
         return info
     def Close(self):
         """关闭浏览器"""

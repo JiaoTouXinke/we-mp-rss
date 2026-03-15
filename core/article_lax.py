@@ -15,6 +15,14 @@ class ArticleInfo():
     wrong_count:int=0
     #公众号总数
     mp_all_count:int=0
+    #已删除文章数量
+    deleted_count:int=0
+    #未删除文章总数
+    active_count:int=0
+    #未删除文章中没有正文的数量
+    active_no_content_count:int=0
+    #未删除文章中有正文的数量
+    active_has_content_count:int=0
 def laxArticle():
     info=ArticleInfo()
     session=DB.get_session()
@@ -27,6 +35,12 @@ def laxArticle():
 
     #获取删除的文章 - 只查询status字段
     info.wrong_count=session.query(Article).filter(Article.status !=DATA_STATUS.ACTIVE ).count()
+    info.deleted_count=session.query(Article).filter(Article.status == DATA_STATUS.DELETED).count()
+
+    active_query = session.query(Article).filter(Article.status != DATA_STATUS.DELETED)
+    info.active_count = active_query.count()
+    info.active_no_content_count = active_query.filter((Article.content == None) | (Article.content=='')).count()
+    info.active_has_content_count = info.active_count - info.active_no_content_count
 
     #公众号总数 - 只查询id字段
     info.mp_all_count=session.query(Feed.id).distinct().count()

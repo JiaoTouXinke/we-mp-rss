@@ -50,6 +50,12 @@
                       style="color: rgb(var(--primary-6)); cursor: pointer"
                       @click.stop="handleMpClick(item.mp_id)"
                     >{{ item.mp_name || '未知公众号' }}</a-typography-text>
+                    <a-typography-text
+                      :type="item.has_content ? 'success' : 'danger'"
+                      style="display: block; font-weight: 600;"
+                    >
+                      正文：{{ item.has_content ? '已获取' : '缺失' }}
+                    </a-typography-text>
                     <a-typography-text type="secondary"> {{ item.description }}</a-typography-text>
                     <a-typography-text type="secondary" strong> {{ formatDateTime(item.created_at) }}</a-typography-text>
                   </template>

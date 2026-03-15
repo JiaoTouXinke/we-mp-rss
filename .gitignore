@@ -1,7 +1,7 @@
 __pycache__
 *.xml
 *.tmp
-config.yaml
+# config.yaml
 dist/
 build/
 *.pyc

@@ -118,6 +118,39 @@ async def clean_duplicate(
             )
         )
 
+@router.delete("/purge_deleted", summary="物理删除已标记删除的文章")
+async def purge_deleted_articles(
+    mp_id: str = Query(None, description="可选，按公众号ID只清理该公众号下已删除文章"),
+    current_user: dict = Depends(get_current_user_or_ak)
+):
+    session = DB.get_session()
+    try:
+        query = session.query(Article).filter(Article.status == DATA_STATUS.DELETED)
+        if mp_id:
+            query = query.filter(Article.mp_id == mp_id)
+
+        deleted_count = query.delete(synchronize_session=False)
+        session.commit()
+
+        clear_cache_pattern("articles_list")
+        clear_cache_pattern("article_detail")
+        clear_cache_pattern("home_page")
+        clear_cache_pattern("tag_detail")
+
+        return success_response({
+            "deleted_count": deleted_count,
+            "mp_id": mp_id
+        }, message="已物理删除标记为已删除的文章")
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(
+            status_code=fast_status.HTTP_406_NOT_ACCEPTABLE,
+            detail=error_response(
+                code=50001,
+                message=f"物理删除已删除文章失败: {str(e)}"
+            )
+        )
+
 
 @router.api_route("", summary="获取文章列表",methods= ["GET", "POST"], operation_id="get_articles_list")
 async def get_articles(
@@ -134,9 +167,7 @@ async def get_articles(
       
         
         # 构建查询条件
-        query = session.query(ArticleBase)
-        if has_content:
-            query=session.query(Article)
+        query = session.query(Article)
         if status:
             query = query.filter(Article.status == status)
         else:
@@ -169,8 +200,27 @@ async def get_articles(
         # 合并公众号名称到文章列表
         article_list = []
         for article in articles:
-            article_dict = article.__dict__
+            if has_content:
+                article_dict = article.__dict__.copy()
+            else:
+                article_dict = {
+                    "id": article.id,
+                    "mp_id": article.mp_id,
+                    "title": article.title,
+                    "pic_url": article.pic_url,
+                    "url": article.url,
+                    "description": article.description,
+                    "extinfo": article.extinfo,
+                    "status": article.status,
+                    "publish_time": article.publish_time,
+                    "created_at": article.created_at,
+                    "updated_at": article.updated_at,
+                    "updated_at_millis": article.updated_at_millis,
+                    "is_export": article.is_export,
+                    "is_read": article.is_read,
+                }
             article_dict["mp_name"] = mp_names.get(article.mp_id, "未知公众号")
+            article_dict["has_content"] = bool((article.content or "").strip())
             article_list.append(article_dict)
         
         from .base import success_response

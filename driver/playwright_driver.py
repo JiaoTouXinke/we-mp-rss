@@ -13,8 +13,9 @@ from core.print import print_error
 
 # 设置环境变量
 browsers_name = os.getenv("BROWSER_TYPE", "firefox")
-browsers_path = os.getenv("PLAYWRIGHT_BROWSERS_PATH", "")
-os.environ['PLAYWRIGHT_BROWSERS_PATH'] = browsers_path
+browsers_path = os.getenv("PLAYWRIGHT_BROWSERS_PATH", "").strip()
+if browsers_path:
+    os.environ["PLAYWRIGHT_BROWSERS_PATH"] = browsers_path
 
 # 导入Playwright相关模块
 from playwright.sync_api import sync_playwright
@@ -53,14 +54,26 @@ class PlaywrightController:
             return False
     
     def is_browser_started(self):
-        """检测浏览器是否已启动"""
-        return (not self.isClose and 
-                self.driver is not None and 
-                self.browser is not None and 
-                self.context is not None and 
-                self.page is not None)
+        """检测浏览器是否已启动（兼容 launch_persistent_context，无独立 browser 对象）"""
+        if (self.isClose or
+                self.driver is None or
+                self.context is None or
+                self.page is None):
+            return False
+        try:
+            if self.page.is_closed():
+                self.cleanup()
+                return False
+            return True
+        except Exception:
+            self.cleanup()
+            return False
     def start_browser(self, headless=True, mobile_mode=False, dis_image=True, browser_name=browsers_name, language="zh-CN", anti_crawler=True):
         try:
+            # 浏览器已在运行，直接复用，不重新启动
+            if self.is_browser_started():
+                return self.page
+
             # 使用线程锁确保线程安全
             if  str(os.getenv("NOT_HEADLESS",False))=="True":
                 headless = False
@@ -95,24 +108,42 @@ class PlaywrightController:
                 launch_options["handle_sigterm"] = False
                 launch_options["handle_sighup"] = False
             
-            self.browser = browser_type.launch(**launch_options)
-            
-            # 设置浏览器语言为中文
+            # 反爬虫配置
             context_options = {
                 "locale": language
             }
-            
-            # 反爬虫配置
             if anti_crawler:
                 context_options.update(self._get_anti_crawler_config(mobile_mode))
-            
-            self.context = self.browser.new_context(**context_options)
+
+            # 持久化 Profile：复用 cookie、历史记录、session，降低风控概率
+            from core.config import cfg as _cfg
+            profile_dir = _cfg.get("gather.browser_profile_dir", "./data/browser_profile")
+            profile_dir = os.path.abspath(profile_dir)
+            os.makedirs(profile_dir, exist_ok=True)
+
+            try:
+                self.context = browser_type.launch_persistent_context(
+                    user_data_dir=profile_dir,
+                    **launch_options,
+                    **context_options,
+                )
+            except Exception as e:
+                if self._should_install_browser(e):
+                    self._install_browser(browser_name)
+                    self.context = browser_type.launch_persistent_context(
+                        user_data_dir=profile_dir,
+                        **launch_options,
+                        **context_options,
+                    )
+                else:
+                    raise
+
+            # launch_persistent_context 没有独立 browser 对象
+            self.browser = None
             self.page = self.context.new_page()
-            
+
             if mobile_mode:
                 self.page.set_viewport_size({"width": 375, "height": 812})
-            # else:
-            #     self.page.set_viewport_size({"width": 1920, "height": 1080})
 
             if dis_image:
                 self.context.route("**/*.{png,jpg,jpeg}", lambda route: route.abort())
@@ -124,10 +155,30 @@ class PlaywrightController:
             self.isClose = False
             return self.page
         except Exception as e:
-            tips=f"{str(e)}\nDocker环境;您可以设置环境变量INSTALL=True并重启Docker自动安装浏览器环境;如需要切换浏览器可以设置环境变量BROWSER_TYPE=firefox 支持(firefox,webkit,chromium),开发环境请手工安装"
+            tips = (
+                f"{str(e)}\n"
+                "浏览器启动失败。"
+                "Windows 开发环境请先在当前 Python 环境执行 `python -m playwright install`，"
+                "或设置 BROWSER_TYPE 为已安装的浏览器类型。"
+                "Docker 环境可设置 INSTALL=True 并重启自动安装浏览器。"
+            )
             print_error(tips)
             self.cleanup()
             raise Exception(tips)
+
+    def _should_install_browser(self, error: Exception) -> bool:
+        message = str(error)
+        return (
+            "Executable doesn't exist" in message
+            or "Please run the following command to download new browsers" in message
+        )
+
+    def _install_browser(self, browser_name: str) -> None:
+        print(f"检测到 Playwright 浏览器缺失，尝试自动安装: {browser_name}")
+        cmd = [sys.executable, "-m", "playwright", "install", browser_name]
+        if self.system != "windows":
+            cmd.append("--with-deps")
+        subprocess.check_call(cmd)
         
     def string_to_json(self, json_string):
         try:
@@ -320,18 +371,34 @@ class PlaywrightController:
     def cleanup(self):
         """清理所有资源"""
         try:
-            # 使用线程锁确保线程安全
             if hasattr(self, 'page') and self.page:
-                self.page.close()
+                try:
+                    self.page.close()
+                except Exception:
+                    pass
+                self.page = None
             if hasattr(self, 'context') and self.context:
-                self.context.close()
+                try:
+                    self.context.close()
+                except Exception:
+                    pass
+                self.context = None
             if hasattr(self, 'browser') and self.browser:
-                self.browser.close()
-            if hasattr(self, 'playwright') and self.driver:
-                self.driver.stop()
-            self.isClose = True
+                try:
+                    self.browser.close()
+                except Exception:
+                    pass
+                self.browser = None
+            if hasattr(self, 'driver') and self.driver:  # fix: was 'playwright'
+                try:
+                    self.driver.stop()
+                except Exception:
+                    pass
+                self.driver = None
         except Exception as e:
             print(f"资源清理失败: {str(e)}")
+        finally:
+            self.isClose = True
 
     def dict_to_json(self, data_dict):
         try:

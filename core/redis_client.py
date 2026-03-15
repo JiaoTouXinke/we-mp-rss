@@ -1,16 +1,22 @@
 """Redis客户端工具类"""
-import redis
+from __future__ import annotations
+
 from typing import Optional, Dict, Any
 from datetime import datetime
 from core.config import cfg
 from core.print import print_error, print_info, print_warning
+
+try:
+    import redis
+except ModuleNotFoundError:
+    redis = None
 
 
 class RedisClient:
     """Redis客户端封装类"""
     
     _instance: Optional['RedisClient'] = None
-    _client: Optional[redis.Redis] = None
+    _client: Optional[Any] = None
     
     def __new__(cls):
         """单例模式"""
@@ -21,6 +27,11 @@ class RedisClient:
     def __init__(self):
         """初始化Redis连接"""
         if self._client is not None:
+            return
+
+        if redis is None:
+            print_warning("未安装 redis Python 包，Redis统计功能将禁用")
+            print_warning("可执行: uv pip install -r requirements.txt")
             return
             
         redis_url = cfg.get("redis.url", "")

@@ -21,9 +21,21 @@
           <template #label> <desktop-outlined /> 有正文数量 </template>
           {{ sysInfo.article?.has_content_count || 0 }}
         </a-descriptions-item>
+        <a-descriptions-item label="未删除文章">
+          <template #label> <desktop-outlined /> 未删除文章 </template>
+          {{ sysInfo.article?.active_count || 0 }}
+        </a-descriptions-item>
+        <a-descriptions-item label="未删除无正文">
+          <template #label> <desktop-outlined /> 未删除无正文 </template>
+          {{ sysInfo.article?.active_no_content_count || 0 }}
+        </a-descriptions-item>
+        <a-descriptions-item label="未删除有正文">
+          <template #label> <desktop-outlined /> 未删除有正文 </template>
+          {{ sysInfo.article?.active_has_content_count || 0 }}
+        </a-descriptions-item>
         <a-descriptions-item label="已删除">
           <template #label> <desktop-outlined /> 已删除 </template>
-          {{ sysInfo.article?.wrong_count || 0 }}
+          {{ sysInfo.article?.deleted_count || 0 }}
         </a-descriptions-item>
       </a-descriptions>
     </a-card>
