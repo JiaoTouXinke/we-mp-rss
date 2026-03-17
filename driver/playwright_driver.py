@@ -12,8 +12,10 @@ from socket import timeout
 from core.print import print_error
 
 # 设置环境变量
-browsers_name = os.getenv("BROWSER_TYPE", "firefox")
+browsers_name = os.getenv("BROWSER_TYPE", "firefox").strip()
 browsers_path = os.getenv("PLAYWRIGHT_BROWSERS_PATH", "").strip()
+browser_channel = os.getenv("BROWSER_CHANNEL", "").strip()
+browser_executable_path = os.getenv("BROWSER_EXECUTABLE_PATH", "").strip()
 if browsers_path:
     os.environ["PLAYWRIGHT_BROWSERS_PATH"] = browsers_path
 
@@ -90,9 +92,10 @@ class PlaywrightController:
                 self.driver = sync_playwright().start()
         
             # 根据浏览器名称选择浏览器类型
-            if browser_name.lower() == "firefox":
+            requested_browser = browser_name.lower()
+            if requested_browser == "firefox":
                 browser_type = self.driver.firefox
-            elif browser_name.lower() == "webkit":
+            elif requested_browser == "webkit":
                 browser_type = self.driver.webkit
             else:
                 browser_type = self.driver.chromium  # 默认使用chromium
@@ -101,6 +104,15 @@ class PlaywrightController:
             launch_options = {
                 "headless": headless
             }
+
+            # Edge 走 Chromium 通道，避免继续误用 Playwright 自带 Chromium。
+            if requested_browser in ("edge", "msedge"):
+                launch_options["channel"] = "msedge"
+            elif browser_channel:
+                launch_options["channel"] = browser_channel
+
+            if browser_executable_path:
+                launch_options["executable_path"] = browser_executable_path
             
             # 在Windows上添加额外的启动选项
             if self.system == "windows":
@@ -159,7 +171,7 @@ class PlaywrightController:
                 f"{str(e)}\n"
                 "浏览器启动失败。"
                 "Windows 开发环境请先在当前 Python 环境执行 `python -m playwright install`，"
-                "或设置 BROWSER_TYPE 为已安装的浏览器类型。"
+                "或设置 `BROWSER_TYPE=edge` / `BROWSER_TYPE=chromium` 并为抓取使用独立 profile。"
                 "Docker 环境可设置 INSTALL=True 并重启自动安装浏览器。"
             )
             print_error(tips)

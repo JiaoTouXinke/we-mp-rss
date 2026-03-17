@@ -114,13 +114,13 @@ gather:
   content_mode: ${GATHER.CONTENT_MODE:-web}
   #是否清理html标签 默认True 
   clean_html: ${GATHER.CLEAN_HTML:-False}
-  #浏览器类型 默认chromium 允许值 chromium/firefox/webkit
-  browser_type: ${BROWSER_TYPE:-chromium}
+  #浏览器类型 默认edge（Windows 本地推荐） 允许值 chromium/firefox/webkit/edge
+  browser_type: ${BROWSER_TYPE:-edge}
   #文章正文采集每篇之间的等待时间范围（秒），默认 15~30 秒随机
   article_wait_min: ${GATHER.ARTICLE_WAIT_MIN:-15}
   article_wait_max: ${GATHER.ARTICLE_WAIT_MAX:-30}
   #浏览器持久化配置文件目录，保存 cookie/历史记录，跨次启动复用
-  browser_profile_dir: ${GATHER.BROWSER_PROFILE_DIR:-./data/browser_profile}
+  browser_profile_dir: ${GATHER.BROWSER_PROFILE_DIR:-E:/Projects/GovNewsDigest/apps/we-mp-rss/data/browser_profile_edge}
 
 #代理配置
 proxy:

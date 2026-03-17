@@ -162,7 +162,7 @@ http://localhost:3000
 | `SERVER_NAME` | `we-mp-rss` | 服务名称 |
 | `WEB_NAME` | `WeRSS微信公众号订阅助手` | 前端显示名称 |
 | `WERSS_AUTH_WEB` | `False` | 通过web方式授权 |
-| `BROWSER_TYPE` | `firefox` | 浏览器类型默认firefox |
+| `BROWSER_TYPE` | `firefox` | 浏览器类型，支持 `firefox` / `chromium` / `webkit` / `edge`，Windows 本地推荐 `edge` |
 | `SEND_CODE` | `True` | 是否发送授权二维码通知 |
 | `CODE_TITLE` | `WeRSS授权二维码` | 二维码通知标题 |
 | `ENABLE_JOB` | `True` | 是否启用定时任务 |
