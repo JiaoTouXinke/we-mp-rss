@@ -9,6 +9,7 @@ import random
 from driver.wxarticle import Web
 import json
 from datetime import datetime
+from core.models.feed import Feed
 DB=db.Db(tag="内容修正")
 
 
@@ -63,10 +64,14 @@ def fetch_articles_without_content():
         import time
         days = int(cfg.get("gather.content_days", 3))
         since_ts = int(time.time()) - days * 86400
-        candidates = session.query(Article).filter(
+        candidates = session.query(Article).join(
+            Feed, Article.mp_id == Feed.id
+        ).filter(
             or_(Article.content.is_(None), Article.content == ""),
             Article.status != DATA_STATUS.FETCHING,  # 排除正在获取的文章
-            Article.publish_time >= since_ts          # 只取最近N天的文章
+            Article.status != DATA_STATUS.DELETED,
+            Article.publish_time >= since_ts,         # 只取最近N天的文章
+            Feed.status == 1
         ).limit(50).all()
         articles = [article for article in candidates if not _retry_disabled(article)][:10]
         

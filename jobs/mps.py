@@ -11,6 +11,18 @@ from core.print import print_info,print_success,print_error
 from driver.wx import WX_API
 from driver.success import Success
 wx_db=db.Db(tag="任务调度")
+
+
+def _is_feed_active(mp_id: str) -> bool:
+    session = wx_db.get_session()
+    try:
+        feed = session.query(Feed.id).filter(Feed.id == mp_id, Feed.status == 1).first()
+        return feed is not None
+    except Exception as e:
+        print_error(f"检查公众号状态失败: {e}")
+        return False
+
+
 def fetch_all_article():
     print("开始更新")
     wx=WxGather().Model()
@@ -41,6 +53,9 @@ def do_job(mp=None,task:MessageTask=None,isTest=False):
         # print("执行任务", task.mps_id)
         print(f"执行任务 (测试模式: {isTest})")
         all_count=0
+        if not mp or not _is_feed_active(mp.id):
+            print_info(f"跳过已停用公众号: {getattr(mp, 'mp_name', getattr(mp, 'id', '未知公众号'))}")
+            return
         if isTest:
             # 测试模式使用模拟数据
             mock_articles = [{
@@ -93,6 +108,9 @@ def add_job(feeds:list[Feed]=None,task:MessageTask=None,isTest=False):
     if isTest:
         TaskQueue.clear_queue()
     for feed in feeds:
+        if not _is_feed_active(feed.id):
+            print_info(f"跳过已停用公众号: {feed.mp_name}")
+            continue
         TaskQueue.add_task(do_job,feed,task,isTest)
         if isTest:
             print(f"测试任务，{feed.mp_name}，加入队列成功")

@@ -59,7 +59,7 @@ async def articles_view(
                     mps_ids = []
         
         # 构建基础查询条件
-        base_conditions = [Article.status == 1]
+        base_conditions = [Article.status == 1, Feed.status == 1]
         if mp_id:
             base_conditions.append(Article.mp_id == mp_id)
         if mps_ids:

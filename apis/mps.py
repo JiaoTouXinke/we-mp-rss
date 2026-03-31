@@ -10,6 +10,7 @@ from .base import success_response, error_response
 from datetime import datetime
 from core.config import cfg
 from core.res import save_avatar_locally
+from core.cache import clear_cache_pattern, data_cache
 import io
 import os
 from jobs.article import UpdateArticle
@@ -106,6 +107,11 @@ async def update_mps(
            return error_response(
                     code=40401,
                     message="请选择一个公众号"
+                )
+        if mp.status != 1:
+           return error_response(
+                    code=40403,
+                    message="该公众号已停用，不能更新文章"
                 )
         import time
         sync_interval=cfg.get("sync_interval",60)
@@ -339,6 +345,12 @@ async def update_mp_status(
         
         mp.updated_at = datetime.now()
         session.commit()
+
+        clear_cache_pattern("articles_list")
+        clear_cache_pattern("article_detail")
+        clear_cache_pattern("home_page")
+        clear_cache_pattern("tag_detail")
+        data_cache.clear("popular_mps_top10")
         
         return success_response({
             "message": "更新成功",

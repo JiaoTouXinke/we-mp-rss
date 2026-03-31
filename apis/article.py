@@ -3,6 +3,7 @@ from core.auth import get_current_user_or_ak
 from core.db import DB
 from core.models.base import DATA_STATUS
 from core.models.article import Article,ArticleBase
+from core.models.feed import Feed
 from sqlalchemy import and_, or_, desc
 from .base import success_response, error_response
 from core.config import cfg
@@ -167,7 +168,8 @@ async def get_articles(
       
         
         # 构建查询条件
-        query = session.query(Article)
+        active_feed_ids = session.query(Feed.id).filter(Feed.status == 1)
+        query = session.query(Article).filter(Article.mp_id.in_(active_feed_ids))
         if status:
             query = query.filter(Article.status == status)
         else:
@@ -190,11 +192,10 @@ async def get_articles(
         print_warning(query.statement.compile(compile_kwargs={"literal_binds": True}))
                        
         # 查询公众号名称
-        from core.models.feed import Feed
         mp_names = {}
         for article in articles:
             if article.mp_id and article.mp_id not in mp_names:
-                feed = session.query(Feed).filter(Feed.id == article.mp_id).first()
+                feed = session.query(Feed).filter(Feed.id == article.mp_id, Feed.status == 1).first()
                 mp_names[article.mp_id] = feed.mp_name if feed else "未知公众号"
         
         # 合并公众号名称到文章列表
@@ -247,7 +248,13 @@ async def get_article_detail(
 ):
     session = DB.get_session()
     try:
-        article = session.query(Article).filter(Article.id==article_id).filter(Article.status != DATA_STATUS.DELETED).first()
+        article = session.query(Article).join(
+            Feed, Article.mp_id == Feed.id
+        ).filter(
+            Article.id==article_id,
+            Article.status != DATA_STATUS.DELETED,
+            Feed.status == 1
+        ).first()
         if not article:
             raise HTTPException(
                 status_code=fast_status.HTTP_404_NOT_FOUND,
@@ -312,7 +319,9 @@ async def get_next_article(
     session = DB.get_session()
     try:
         # 获取当前文章的发布时间
-        current_article = session.query(Article).filter(Article.id == article_id).first()
+        current_article = session.query(Article).join(
+            Feed, Article.mp_id == Feed.id
+        ).filter(Article.id == article_id, Feed.status == 1).first()
         if not current_article:
             raise HTTPException(
                 status_code=fast_status.HTTP_404_NOT_FOUND,
@@ -324,9 +333,11 @@ async def get_next_article(
         
         # 查询发布时间更晚的第一篇文章
         next_article = session.query(Article)\
+            .join(Feed, Article.mp_id == Feed.id)\
             .filter(Article.publish_time > current_article.publish_time)\
             .filter(Article.status != DATA_STATUS.DELETED)\
             .filter(Article.mp_id == current_article.mp_id)\
+            .filter(Feed.status == 1)\
             .order_by(Article.publish_time.asc())\
             .first()
         
@@ -358,7 +369,9 @@ async def get_prev_article(
     session = DB.get_session()
     try:
         # 获取当前文章的发布时间
-        current_article = session.query(Article).filter(Article.id == article_id).first()
+        current_article = session.query(Article).join(
+            Feed, Article.mp_id == Feed.id
+        ).filter(Article.id == article_id, Feed.status == 1).first()
         if not current_article:
             raise HTTPException(
                 status_code=fast_status.HTTP_404_NOT_FOUND,
@@ -370,9 +383,11 @@ async def get_prev_article(
         
         # 查询发布时间更早的第一篇文章
         prev_article = session.query(Article)\
+            .join(Feed, Article.mp_id == Feed.id)\
             .filter(Article.publish_time < current_article.publish_time)\
             .filter(Article.status != DATA_STATUS.DELETED)\
             .filter(Article.mp_id == current_article.mp_id)\
+            .filter(Feed.status == 1)\
             .order_by(Article.publish_time.desc())\
             .first()
         

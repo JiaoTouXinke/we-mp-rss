@@ -192,9 +192,9 @@ class Db:
             return e    
              
     def get_all_mps(self) -> List[Feed]:
-        """Get all Feed records"""
+        """Get active Feed records"""
         try:
-            return self.get_session().query(Feed).all()
+            return self.get_session().query(Feed).filter(Feed.status == 1).all()
         except Exception as e:
             print(f"Failed to fetch Feed: {e}")
             return e
@@ -202,7 +202,7 @@ class Db:
     def get_mps_list(self, mp_ids:str) -> List[Feed]:
         try:
             ids=mp_ids.split(',')
-            data =  self.get_session().query(Feed).filter(Feed.id.in_(ids)).all()
+            data =  self.get_session().query(Feed).filter(Feed.id.in_(ids), Feed.status == 1).all()
             return data
         except Exception as e:
             print(f"Failed to fetch Feed: {e}")
